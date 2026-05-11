@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ana Blur</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f7;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Header ── */
+.hdr{background:#fff;border-bottom:1px solid #e5e5e7;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;flex-shrink:0}
+.logo{font-size:1.4rem;font-weight:800;color:#B40A64;letter-spacing:-0.5px}
+.hdr-right{display:flex;align-items:center;gap:6px}
+.acc-dot{width:12px;height:12px;border-radius:50%;background:#B40A64;display:inline-block}
+
+/* ── Toolbar ── */
+.tb{background:#fff;border-bottom:1px solid #e5e5e7;padding:7px 14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
+.sep{width:1px;height:22px;background:#e5e5e7;margin:0 2px}
+
+/* ── Buttons ── */
+.btn{border:none;border-radius:8px;cursor:pointer;font-family:inherit;font-size:12px;padding:6px 13px;font-weight:600;transition:opacity .15s,background .15s;line-height:1.4}
+.btn:hover{opacity:.82}
+.btn:active{opacity:.65}
+.btn-acc{background:#B40A64;color:#fff}
+.btn-dim{background:#efefef;color:#1d1d1f}
+.btn-sel{background:#B40A64;color:#fff}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+
+/* ── Spinboxes ── */
+.spin-grp{display:flex;align-items:center;gap:5px}
+.spin-lbl{font-size:11px;color:#6f6f74;font-weight:500}
+.spin{width:48px;border:1px solid #ddd;border-radius:7px;padding:5px 7px;font-size:12px;font-family:inherit;font-weight:700;text-align:center;background:#f5f5f7;-moz-appearance:textfield}
+.spin::-webkit-outer-spin-button,.spin::-webkit-inner-spin-button{-webkit-appearance:none}
+.spin:focus{outline:2px solid #B40A64;outline-offset:1px}
+
+/* ── Main area ── */
+.main{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px;background:#e8e8ed;min-height:0}
+
+/* ── Drop zone ── */
+.drop{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;color:#6f6f74;cursor:pointer;border:2.5px dashed #d5d5da;border-radius:16px;margin:20px;transition:border-color .2s}
+.drop:hover{border-color:#B40A64}
+.drop-icon{font-size:3.5rem}
+.drop-title{font-size:1.1rem;font-weight:700;color:#1d1d1f}
+.drop-sub{font-size:.82rem}
+
+/* ── Canvas wrapper ── */
+.cv-wrap{position:relative;box-shadow:6px 6px 24px rgba(0,0,0,.18);border:1.5px solid #B40A64;border-radius:2px;flex-shrink:0}
+#pdf-cv{display:block}
+#ovr-cv{position:absolute;top:0;left:0;cursor:crosshair}
+
+/* ── Status ── */
+.sb{background:#f5f5f7;border-top:1px solid #e5e5e7;padding:4px 16px;font-size:11px;color:#6f6f74;flex-shrink:0}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:9px 20px;border-radius:10px;font-size:13px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;z-index:999}
+.toast.show{opacity:1}
+
+/* ── Page label ── */
+#pg-lbl{font-size:12px;color:#1d1d1f;font-weight:600;min-width:68px;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="hdr">
+  <span class="logo">Ana Blur</span>
+  <div class="hdr-right">
+    <span style="font-size:11px;color:#6f6f74">Editor de PDF no navegador</span>
+    <div class="acc-dot"></div>
+  </div>
+</div>
+
+<!-- Toolbar -->
+<div class="tb">
+  <button class="btn btn-acc" id="btn-open" onclick="document.getElementById('file-in').click()">&#128196; Abrir PDF</button>
+  <input type="file" id="file-in" accept=".pdf" style="display:none" onchange="handleFile(this.files[0])">
+
+  <div class="sep"></div>
+
+  <!-- Shape buttons -->
+  <div style="display:flex;gap:3px" id="shape-grp">
+    <button class="btn btn-sel" data-shape="circle"  onclick="setShape(this)">&#9679; Círculo</button>
+    <button class="btn btn-dim" data-shape="square"  onclick="setShape(this)">&#9632; Quadrado</button>
+    <button class="btn btn-dim" data-shape="diamond" onclick="setShape(this)">&#9670; Diamante</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="spin-grp">
+    <span class="spin-lbl">Força:</span>
+    <input type="number" class="spin" id="spin-f" min="1" max="10" value="5">
+  </div>
+  <div class="spin-grp">
+    <span class="spin-lbl">Camadas:</span>
+    <input type="number" class="spin" id="spin-l" min="1" max="10" value="3">
+  </div>
+
+  <div class="sep"></div>
+
+  <button class="btn btn-dim" id="btn-prev" onclick="gotoPage(-1)" disabled>&#9664;</button>
+  <span id="pg-lbl">— / —</span>
+  <button class="btn btn-dim" id="btn-next" onclick="gotoPage(1)"  disabled>&#9654;</button>
+
+  <div class="sep"></div>
+
+  <button class="btn btn-dim" id="btn-undo" onclick="undo()" disabled>&#8617; Desfazer</button>
+  <button class="btn btn-acc" id="btn-save" onclick="exportPDF()" disabled style="margin-left:auto">&#128190; Salvar PDF</button>
+</div>
+
+<!-- Main -->
+<div class="main" id="main"
+     ondragover="event.preventDefault()"
+     ondrop="handleDrop(event)">
+  <div class="drop" id="drop" onclick="document.getElementById('file-in').click()">
+    <div class="drop-icon">📄</div>
+    <div class="drop-title">Ana Blur</div>
+    <div class="drop-sub">Arraste um PDF aqui ou clique para selecionar</div>
+    <div class="drop-sub" style="color:#B40A64;font-weight:600">Clique e arraste para desfocar</div>
+  </div>
+</div>
+
+<!-- Status -->
+<div class="sb" id="sb">Ana Blur  •  Abra um PDF para começar  •  Ctrl+Z desfaz</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const SCALE = 1.5;
+const BLUR_K = 2;
+
+const S = {
+  filename: '',
+  pages: [],      // HTMLCanvasElement[]
+  undo: [],       // {pg, data:ImageData}[]
+  cur: 0,
+  n: 0,
+  shape: 'circle',
+  drawing: false,
+  sx: 0, sy: 0,
+};
+
+/* ── File handling ─────────────────────────────────────── */
+function handleDrop(e){
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if(f && f.type==='application/pdf') handleFile(f);
+}
+
+async function handleFile(file){
+  if(!file) return;
+  S.filename = file.name;
+  setStatus('Carregando…');
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  S.n = pdf.numPages;
+  S.pages = [];
+  S.undo = [];
+  S.cur = 0;
+
+  for(let i=1;i<=S.n;i++){
+    setStatus(`Renderizando página ${i}/${S.n}…`);
+    const pg  = await pdf.getPage(i);
+    const vp  = pg.getViewport({scale:SCALE});
+    const cv  = document.createElement('canvas');
+    cv.width  = vp.width;
+    cv.height = vp.height;
+    await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    S.pages.push(cv);
+  }
+
+  showPage(0);
+  document.getElementById('btn-save').disabled = false;
+  setStatus(`${file.name}  •  ${S.n} pág.  •  Clique e arraste para desfocar  •  Ctrl+Z desfaz`);
+  toast('PDF carregado ✓');
+}
+
+/* ── Page rendering ────────────────────────────────────── */
+function showPage(idx){
+  S.cur = idx;
+  const area = document.getElementById('main');
+  area.innerHTML = '';
+
+  const src   = S.pages[idx];
+  const wrap  = document.createElement('div');
+  wrap.className = 'cv-wrap';
+
+  const pdfCv = document.createElement('canvas');
+  pdfCv.id = 'pdf-cv';
+  pdfCv.width  = src.width;
+  pdfCv.height = src.height;
+  pdfCv.getContext('2d').drawImage(src,0,0);
+
+  const ovrCv = document.createElement('canvas');
+  ovrCv.id = 'ovr-cv';
+  ovrCv.width  = src.width;
+  ovrCv.height = src.height;
+
+  wrap.appendChild(pdfCv);
+  wrap.appendChild(ovrCv);
+  area.appendChild(wrap);
+
+  bindOverlay(ovrCv);
+  updateNav();
+}
+
+function syncDisplay(){
+  const c = document.getElementById('pdf-cv');
+  if(c) c.getContext('2d').drawImage(S.pages[S.cur],0,0);
+}
+
+/* ── Overlay (selection) ───────────────────────────────── */
+function bindOverlay(ov){
+  const ctx = ov.getContext('2d');
+
+  ov.addEventListener('mousedown', e=>{
+    const r = ov.getBoundingClientRect();
+    S.drawing = true;
+    S.sx = e.clientX - r.left;
+    S.sy = e.clientY - r.top;
+    // snapshot for undo
+    const src = S.pages[S.cur];
+    S.undo.push({pg:S.cur, data:src.getContext('2d').getImageData(0,0,src.width,src.height)});
+    if(S.undo.length>20) S.undo.shift();
+    document.getElementById('btn-undo').disabled = false;
+  });
+
+  ov.addEventListener('mousemove', e=>{
+    if(!S.drawing) return;
+    const r = ov.getBoundingClientRect();
+    const cx = e.clientX-r.left, cy = e.clientY-r.top;
+    ctx.clearRect(0,0,ov.width,ov.height);
+    drawPreview(ctx, S.sx,S.sy,cx,cy);
+  });
+
+  ov.addEventListener('mouseup', e=>{
+    if(!S.drawing) return;
+    S.drawing = false;
+    ctx.clearRect(0,0,ov.width,ov.height);
+    const r  = ov.getBoundingClientRect();
+    const cx = e.clientX-r.left, cy = e.clientY-r.top;
+    const x1=Math.min(S.sx,cx), y1=Math.min(S.sy,cy);
+    const x2=Math.max(S.sx,cx), y2=Math.max(S.sy,cy);
+    if(x2-x1>4 && y2-y1>4){
+      blurRegion(x1,y1,x2,y2);
+      syncDisplay();
+    } else {
+      S.undo.pop();
+      document.getElementById('btn-undo').disabled = !S.undo.length;
+    }
+  });
+
+  // Cancel drawing if mouse leaves
+  ov.addEventListener('mouseleave', e=>{
+    if(S.drawing){
+      S.drawing=false;
+      ctx.clearRect(0,0,ov.width,ov.height);
+      if(S.undo.length){
+        const last=S.undo[S.undo.length-1];
+        S.pages[last.pg].getContext('2d').putImageData(last.data,0,0);
+        S.undo.pop();
+        syncDisplay();
+      }
+      document.getElementById('btn-undo').disabled = !S.undo.length;
+    }
+  });
+}
+
+function drawPreview(ctx,sx,sy,cx,cy){
+  const x1=Math.min(sx,cx), y1=Math.min(sy,cy);
+  const w=Math.abs(cx-sx),  h=Math.abs(cy-sy);
+  ctx.strokeStyle='#B40A64';
+  ctx.lineWidth=2;
+  ctx.setLineDash([6,3]);
+  ctx.beginPath();
+  if(S.shape==='square'){
+    ctx.rect(x1,y1,w,h);
+  } else if(S.shape==='circle'){
+    ctx.ellipse(x1+w/2,y1+h/2,w/2,h/2,0,0,Math.PI*2);
+  } else {
+    ctx.moveTo(x1+w/2,y1);
+    ctx.lineTo(x1+w,y1+h/2);
+    ctx.lineTo(x1+w/2,y1+h);
+    ctx.lineTo(x1,y1+h/2);
+    ctx.closePath();
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* ── Blur ──────────────────────────────────────────────── */
+function blurRegion(x1,y1,x2,y2){
+  const force   = clamp(parseInt(document.getElementById('spin-f').value)||5,1,10);
+  const layers  = clamp(parseInt(document.getElementById('spin-l').value)||3,1,10);
+  const radius  = force * BLUR_K;
+  const w=x2-x1, h=y2-y1;
+  const src = S.pages[S.cur];
+  const ctx = src.getContext('2d');
+
+  for(let i=0;i<layers;i++){
+    // Full-page blurred copy
+    const tmp=document.createElement('canvas');
+    tmp.width=src.width; tmp.height=src.height;
+    const tc=tmp.getContext('2d');
+    tc.filter=`blur(${radius}px)`;
+    tc.drawImage(src,0,0);
+    tc.filter='none';
+
+    // Clip to shape and paste blurred region
+    ctx.save();
+    ctx.beginPath();
+    if(S.shape==='square'){
+      ctx.rect(x1,y1,w,h);
+    } else if(S.shape==='circle'){
+      ctx.ellipse(x1+w/2,y1+h/2,w/2,h/2,0,0,Math.PI*2);
+    } else {
+      ctx.moveTo(x1+w/2,y1);
+      ctx.lineTo(x1+w,y1+h/2);
+      ctx.lineTo(x1+w/2,y1+h);
+      ctx.lineTo(x1,y1+h/2);
+      ctx.closePath();
+    }
+    ctx.clip();
+    ctx.drawImage(tmp,0,0);
+    ctx.restore();
+  }
+}
+
+/* ── Undo ──────────────────────────────────────────────── */
+function undo(){
+  if(!S.undo.length) return;
+  const {pg,data}=S.undo.pop();
+  S.pages[pg].getContext('2d').putImageData(data,0,0);
+  if(pg===S.cur) syncDisplay();
+  document.getElementById('btn-undo').disabled=!S.undo.length;
+  setStatus('Ação desfeita  •  Ctrl+Z para continuar desfazendo');
+}
+
+/* ── Navigation ────────────────────────────────────────── */
+function gotoPage(d){
+  const next=S.cur+d;
+  if(next<0||next>=S.n) return;
+  showPage(next);
+}
+
+function updateNav(){
+  document.getElementById('pg-lbl').textContent=`${S.cur+1} / ${S.n}`;
+  document.getElementById('btn-prev').disabled=(S.cur===0);
+  document.getElementById('btn-next').disabled=(S.cur===S.n-1);
+}
+
+/* ── Shape ─────────────────────────────────────────────── */
+function setShape(btn){
+  S.shape=btn.dataset.shape;
+  document.querySelectorAll('#shape-grp .btn').forEach(b=>{
+    b.className='btn '+(b===btn?'btn-sel':'btn-dim');
+  });
+}
+
+/* ── Export PDF ────────────────────────────────────────── */
+async function exportPDF(){
+  setStatus('Gerando PDF…');
+  const {PDFDocument}=PDFLib;
+  const doc=await PDFDocument.create();
+
+  for(let i=0;i<S.pages.length;i++){
+    const cv=S.pages[i];
+    const pw=cv.width/SCALE, ph=cv.height/SCALE;
+    const dataUrl=cv.toDataURL('image/jpeg',0.95);
+    const b64=dataUrl.split(',')[1];
+    const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+    const img=await doc.embedJpg(bytes);
+    const pg=doc.addPage([pw,ph]);
+    pg.drawImage(img,{x:0,y:0,width:pw,height:ph});
+  }
+
+  const pdfBytes=await doc.save();
+  const blob=new Blob([pdfBytes],{type:'application/pdf'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=`blur_${S.filename}`;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  setStatus(`Salvo: blur_${S.filename}`);
+  toast('PDF salvo ✓');
+}
+
+/* ── Helpers ───────────────────────────────────────────── */
+function setStatus(t){ document.getElementById('sb').textContent=t; }
+function clamp(v,a,b){ return Math.min(Math.max(v,a),b); }
+
+let toastTimer;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}
+});
+</script>
+</body>
+</html>
